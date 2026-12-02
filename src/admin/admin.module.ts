@@ -12,8 +12,9 @@ import { CopyTrading, CopyTradingSchema } from '../copy-trading/schemas/copy-tra
 import { Crew, CrewSchema } from '../crew/schema/userCrew.schema.js';
 import { CrewModule } from '../crew/crew.module.js';
 import { UserOrder, UserOrderSchema } from '@/transaction/schemas/userOrder.schema.js';
+import { UserModule } from '../user/user.module.js';
 
-@Module({ imports: [AuthModule, TransactionModule, CrewModule, MongooseModule.forFeature([
+@Module({ imports: [AuthModule, TransactionModule, CrewModule, UserModule, MongooseModule.forFeature([
   { name: User.name, schema: UserSchema },
   { name: Transaction.name, schema: TransactionSchema },
   { name: Crew.name, schema: CrewSchema },

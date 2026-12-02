@@ -13,10 +13,11 @@ import { UpdateCopyTradePurchaseDto } from './dto/update-copy-trade-purchase.dto
 import { GiftUserBalanceDto } from './dto/gift-user-balance.dto.js';
 import { TransactionQueryDto } from '../transaction/dto/transaction-query.dto.js';
 import { verifyPaymentsSignature } from '@/common/helpers/verifiyPaymentSignature.js';
+import { UserService } from '../user/user.service.js';
 
 @Controller('admin')
 export class AdminController {
-  constructor(private readonly adminService: AdminService, private readonly authService: AuthService) { }
+  constructor(private readonly adminService: AdminService, private readonly authService: AuthService, private readonly userService: UserService) { }
 
   @Post('login')
   login(@Body() dto: LoginDto) { return this.authService.loginAdmin(dto); }
@@ -28,6 +29,10 @@ export class AdminController {
   @Patch('users/:id')
   @UseGuards(JwtAuthGuard, AdminGuard)
   updateUser(@Param('id') id: string, @Body() dto: UpdateUserAdministrationDto) { return this.adminService.updateUser(id, dto); }
+
+  @Delete('users/:id')
+  @UseGuards(JwtAuthGuard, AdminGuard)
+  deleteUser(@Param('id') id: string) { return this.userService.deleteOwnAccount(id); }
 
   @Post('users/:id/gift')
   @UseGuards(JwtAuthGuard, AdminGuard)
