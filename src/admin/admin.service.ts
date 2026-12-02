@@ -109,6 +109,18 @@ export class AdminService {
     const page = query.page ?? 1; const limit = query.limit ?? 20;
     const filter: Record<string, any> = {};
     if (query.type && query.type !== 'all') filter.type = query.type;
+    if (query.user) {
+      const lookup = query.user.trim();
+      const user = await this.userModel.findOne({
+        $or: [
+          { userID: lookup },
+          { email: lookup.toLowerCase() },
+          ...(Types.ObjectId.isValid(lookup) ? [{ _id: new Types.ObjectId(lookup) }] : []),
+        ],
+      }).select('_id');
+      if (!user) return { data: [], pagination: { page, limit, total: 0, totalPages: 0 } };
+      filter.userId = user._id;
+    }
     if (query.status && query.status !== 'all') {
       filter.status = query.status === TransactionStatus.FAILED
         ? { $in: [TransactionStatus.FAILED, TransactionStatus.REJECTED] }
