@@ -107,7 +107,13 @@ export class AdminService {
 
   async findTransactions(query: TransactionQueryDto) {
     const page = query.page ?? 1; const limit = query.limit ?? 20;
-    const filter = query.type && query.type !== 'all' ? { type: query.type } : {};
+    const filter: Record<string, any> = {};
+    if (query.type && query.type !== 'all') filter.type = query.type;
+    if (query.status && query.status !== 'all') {
+      filter.status = query.status === TransactionStatus.FAILED
+        ? { $in: [TransactionStatus.FAILED, TransactionStatus.REJECTED] }
+        : query.status;
+    }
     const [data, total] = await Promise.all([this.transactionModel.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit), this.transactionModel.countDocuments(filter)]);
     return { data, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } };
   }
