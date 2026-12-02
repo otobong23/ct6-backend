@@ -102,6 +102,9 @@ export class User {
   @Prop({ type: String, select: false })
   passwordResetTokenHash?: string;
 
+  @Prop({ type: String, select: false })
+  passwordResetCodeHash?: string;
+
   @Prop({ type: Date, select: false })
   passwordResetExpiresAt?: Date;
 

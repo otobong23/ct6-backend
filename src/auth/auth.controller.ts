@@ -1,6 +1,6 @@
  import { Body, Controller, Post, UseGuards } from '@nestjs/common';
 import { AuthService } from './auth.service.js';
-import { EmailVerificationDto, ForgotPasswordDto, LoginDto, ProviderSignInDto, RefreshTokenDto, ResetPasswordDto, SignUpDto, VerifyEmailCodeDto } from './dto/auth.dto.js';
+import { EmailVerificationDto, ForgotPasswordDto, LoginDto, ProviderSignInDto, RefreshTokenDto, ResetPasswordDto, SignUpDto, VerifyEmailCodeDto, VerifyPasswordResetCodeDto } from './dto/auth.dto.js';
 import { JwtAuthGuard } from '../common/strategies/jwt-auth.guard.js';
 import { CurrentUser } from '../common/decorator/current.logged.user.js';
 
@@ -31,6 +31,9 @@ export class AuthController {
 
   @Post('forgot-password')
   forgotPassword(@Body() dto: ForgotPasswordDto) { return this.authService.forgotPassword(dto); }
+
+  @Post('verify-reset-code')
+  verifyResetCode(@Body() dto: VerifyPasswordResetCodeDto) { return this.authService.verifyPasswordResetCode(dto); }
 
   @Post('reset-password')
   resetPassword(@Body() dto: ResetPasswordDto) { return this.authService.resetPassword(dto); }

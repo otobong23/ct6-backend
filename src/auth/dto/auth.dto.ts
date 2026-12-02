@@ -73,6 +73,12 @@ export class VerifyEmailCodeDto extends EmailVerificationDto {
   code!: string;
 }
 
+export class VerifyPasswordResetCodeDto extends EmailVerificationDto {
+  @IsString()
+  @IsNotEmpty()
+  code!: string;
+}
+
 export class ResetPasswordDto {
   @IsString()
   @IsNotEmpty()

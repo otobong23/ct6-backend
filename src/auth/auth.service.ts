@@ -9,7 +9,7 @@ import nodemailer from 'nodemailer';
 import { User, UserDocument } from '../common/schemas/user/user.schema.js';
 import { comparedHashed, HashData } from '../common/hashed/hashed.data.js';
 import { AuthProvider } from '../user/enum/auth-provider.enum.js';
-import { EmailVerificationDto, ForgotPasswordDto, LoginDto, ProviderSignInDto, RefreshTokenDto, ResetPasswordDto, SignUpDto, VerifyEmailCodeDto } from './dto/auth.dto.js';
+import { EmailVerificationDto, ForgotPasswordDto, LoginDto, ProviderSignInDto, RefreshTokenDto, ResetPasswordDto, SignUpDto, VerifyEmailCodeDto, VerifyPasswordResetCodeDto } from './dto/auth.dto.js';
 import { CrewService } from '../crew/crew.service.js';
 
 type AppleClaims = { iss?: string; aud?: string | string[]; exp?: number; sub?: string; email?: string };
@@ -126,12 +126,17 @@ export class AuthService {
   }
 
   private async loginWithRole(dto: LoginDto, requireAdmin: boolean) {
-    const user = await this.userModel.findOne({ email: dto.email }).select('+password +isAdmin');
-    if (!user || !user.password || !(await comparedHashed(dto.password, user.password))) throw new UnauthorizedException('Invalid email or password');
-    if (user.isSuspended) throw new UnauthorizedException('This account has been suspended');
-    if (requireAdmin && !user.isAdmin) throw new UnauthorizedException('Invalid administrator credentials');
-    if (!requireAdmin) await this.createCrewIfNotExists(user);
-    return this.authResponse(user, 'Login successful');
+    try {
+      const user = await this.userModel.findOne({ email: dto.email }).select('+password +isAdmin');
+      if (!user || !user.password || !(await comparedHashed(dto.password, user.password))) throw new UnauthorizedException('Invalid email or password');
+      if (user.isSuspended) throw new UnauthorizedException('This account has been suspended');
+      if (requireAdmin && !user.isAdmin) throw new UnauthorizedException('Invalid administrator credentials');
+      if (!requireAdmin) await this.createCrewIfNotExists(user);
+      return this.authResponse(user, 'Login successful');
+    } catch (error) {
+      console.info("login error", error);
+      throw error;
+    }
   }
 
   async googleSignIn(dto: ProviderSignInDto) {
@@ -173,32 +178,44 @@ export class AuthService {
 
   async forgotPassword(dto: ForgotPasswordDto) {
     const response: Record<string, unknown> = { success: true, message: 'If an account exists, password-reset instructions have been sent.' };
-    const user = await this.userModel.findOne({ email: dto.email }).select('+passwordResetTokenHash +passwordResetExpiresAt');
+    const user = await this.userModel.findOne({ email: dto.email }).select('+passwordResetCodeHash +passwordResetTokenHash +passwordResetExpiresAt');
     if (!user) return response;
-    const jti = crypto.randomUUID();
-    const token = await this.jwtService.signAsync({ sub: String(user._id), email: user.email, purpose: 'password-reset', jti }, { secret: this.configService.getOrThrow<string>('JWT_RESET_SECRET'), expiresIn: '1h' });
-    user.passwordResetTokenHash = this.hash(jti); user.passwordResetExpiresAt = new Date(Date.now() + 3600000); await user.save();
+    const code = crypto.randomInt(0, 1_000_000).toString().padStart(6, '0');
+    user.passwordResetCodeHash = this.hash(code);
+    user.passwordResetTokenHash = undefined;
+    user.passwordResetExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
+    await user.save();
     const emailHost = this.configService.get<string>('EMAIL_HOST');
-    if (emailHost) {
-      try {
-        const port = this.configService.get<number>('EMAIL_PORT', 587);
-        const resetUrl = `${this.configService.get<string>('PASSWORD_RESET_URL', 'http://localhost:3000/reset-password')}?token=${encodeURIComponent(token)}`;
-        await nodemailer.createTransport({ host: emailHost, port, secure: port === 465, auth: { user: this.configService.getOrThrow<string>('EMAIL_USER'), pass: this.configService.getOrThrow<string>('EMAIL_PASS') } }).sendMail({
-          from: this.configService.getOrThrow<string>('EMAIL_USER'),
-          to: user.email,
-          subject: 'Reset your password',
-          text: `Use this link within one hour to reset your password: ${resetUrl}`,
-        });
-      } catch {
-        user.passwordResetTokenHash = undefined;
-        user.passwordResetExpiresAt = undefined;
-        await user.save();
-        throw new InternalServerErrorException('Unable to send password-reset email');
-      }
+    if (!emailHost) {
+      if (this.configService.get<string>('NODE_ENV') !== 'production') return { ...response, ...(this.configService.get<string>('NODE_ENV') === 'test' ? { code } : {}) };
+      user.passwordResetCodeHash = undefined; user.passwordResetExpiresAt = undefined; await user.save();
+      throw new InternalServerErrorException('Email delivery is not configured');
     }
-    // A local/test caller can use this token without an SMTP server.
-    if (this.configService.get<string>('NODE_ENV') !== 'production') response.resetToken = token;
+    try {
+      const port = this.configService.get<number>('EMAIL_PORT', 587);
+      await nodemailer.createTransport({ host: emailHost, port, secure: port === 465, auth: { user: this.configService.getOrThrow<string>('EMAIL_USER'), pass: this.configService.getOrThrow<string>('EMAIL_PASS') } }).sendMail({
+        from: this.configService.getOrThrow<string>('EMAIL_USER'), to: user.email,
+        subject: 'Your password reset code', text: `Your password reset verification code is ${code}. It expires in 10 minutes.`,
+      });
+    } catch {
+      user.passwordResetCodeHash = undefined; user.passwordResetExpiresAt = undefined; await user.save();
+      throw new InternalServerErrorException('Unable to send password-reset email');
+    }
     return response;
+  }
+
+  async verifyPasswordResetCode(dto: VerifyPasswordResetCodeDto) {
+    const user = await this.userModel.findOne({ email: dto.email }).select('+passwordResetCodeHash +passwordResetTokenHash +passwordResetExpiresAt');
+    if (!user || !user.passwordResetCodeHash || !user.passwordResetExpiresAt || user.passwordResetExpiresAt <= new Date() || user.passwordResetCodeHash !== this.hash(dto.code)) {
+      throw new UnauthorizedException('Invalid or expired password reset code');
+    }
+    const jti = crypto.randomUUID();
+    const token = await this.jwtService.signAsync({ sub: String(user._id), email: user.email, purpose: 'password-reset', jti }, { secret: this.configService.getOrThrow<string>('JWT_RESET_SECRET'), expiresIn: '10m' });
+    user.passwordResetCodeHash = undefined;
+    user.passwordResetTokenHash = this.hash(jti);
+    user.passwordResetExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
+    await user.save();
+    return { success: true, message: 'Password reset code verified', token };
   }
 
   async resetPassword(dto: ResetPasswordDto) {
@@ -207,7 +224,7 @@ export class AuthService {
     if (payload.purpose !== 'password-reset' || !payload.jti) throw new UnauthorizedException('Invalid reset token');
     const user = await this.userModel.findById(payload.sub).select('+passwordResetTokenHash +passwordResetExpiresAt');
     if (!user || !user.passwordResetExpiresAt || user.passwordResetExpiresAt <= new Date() || user.passwordResetTokenHash !== this.hash(payload.jti)) throw new UnauthorizedException('Invalid or expired reset token');
-    user.password = await HashData(dto.newPassword); user.passwordResetTokenHash = undefined; user.passwordResetExpiresAt = undefined; user.refreshToken = undefined; await user.save();
+    user.password = await HashData(dto.newPassword); user.passwordResetCodeHash = undefined; user.passwordResetTokenHash = undefined; user.passwordResetExpiresAt = undefined; user.refreshToken = undefined; await user.save();
     return this.authResponse(user, 'Password reset successful');
   }
 
