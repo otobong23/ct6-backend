@@ -1,6 +1,6 @@
 import { ConflictException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
-import { Connection, Model } from 'mongoose';
+import type { Connection, Model } from 'mongoose';
 import { User, UserDocument } from '../common/schemas/user/user.schema.js';
 import { UpdateUserDTO } from './dto/update.user.dto.js';
 import { WalletPasswordDto } from './dto/wallet-password.dto.js';
