@@ -13,14 +13,16 @@ import { Crew, CrewSchema } from '../crew/schema/userCrew.schema.js';
 import { CrewModule } from '../crew/crew.module.js';
 import { UserOrder, UserOrderSchema } from '@/transaction/schemas/userOrder.schema.js';
 import { UserModule } from '../user/user.module.js';
-import { RateLimitModule } from '../common/rate-limit.module.js';
+import { RateLimitCounter, RateLimitCounterSchema } from '../common/schemas/rate-limit-counter.schema.js';
+import { RateLimitGuard } from '../common/guard/rate-limit.guard.js';
 
-@Module({ imports: [AuthModule, TransactionModule, CrewModule, UserModule, RateLimitModule, MongooseModule.forFeature([
+@Module({ imports: [AuthModule, TransactionModule, CrewModule, UserModule, MongooseModule.forFeature([
   { name: User.name, schema: UserSchema },
   { name: Transaction.name, schema: TransactionSchema },
   { name: Crew.name, schema: CrewSchema },
   { name: CopyTradePurchase.name, schema: CopyTradePurchaseSchema },
   { name: UserOrder.name, schema: UserOrderSchema },
   { name: CopyTrading.name, schema: CopyTradingSchema },
-])], controllers: [AdminController], providers: [AdminService, AdminGuard] })
+  { name: RateLimitCounter.name, schema: RateLimitCounterSchema },
+])], controllers: [AdminController], providers: [AdminService, AdminGuard, RateLimitGuard] })
 export class AdminModule {}

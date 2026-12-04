@@ -8,11 +8,11 @@ import { Crew, CrewSchema } from '../crew/schema/userCrew.schema.js';
 import { CopyTradePurchase, CopyTradePurchaseSchema } from '../copy-trading/schemas/copy-trade-purchase.schema.js';
 import { Earner, EarnerSchema } from '../transaction/schemas/earner.schema.js';
 import { UserOrder, UserOrderSchema } from '../transaction/schemas/userOrder.schema.js';
-import { RateLimitModule } from '../common/rate-limit.module.js';
+import { RateLimitCounter, RateLimitCounterSchema } from '../common/schemas/rate-limit-counter.schema.js';
+import { RateLimitGuard } from '../common/guard/rate-limit.guard.js';
 
 @Module({
   imports: [
-    RateLimitModule,
     MongooseModule.forFeature([
       { name: User.name, schema: UserSchema },
       { name: Transaction.name, schema: TransactionSchema },
@@ -20,10 +20,11 @@ import { RateLimitModule } from '../common/rate-limit.module.js';
       { name: CopyTradePurchase.name, schema: CopyTradePurchaseSchema },
       { name: Earner.name, schema: EarnerSchema },
       { name: UserOrder.name, schema: UserOrderSchema },
+      { name: RateLimitCounter.name, schema: RateLimitCounterSchema },
     ])
   ],
   controllers: [UserController],
-  providers: [UserService],
+  providers: [UserService, RateLimitGuard],
   exports: [UserService],
 })
 export class UserModule {}

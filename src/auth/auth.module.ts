@@ -8,19 +8,21 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { User, UserSchema } from '../common/schemas/user/user.schema.js';
 import { ConfigService } from '@nestjs/config';
 import { CrewModule } from '../crew/crew.module.js';
-import { RateLimitModule } from '../common/rate-limit.module.js';
+import { RateLimitCounter, RateLimitCounterSchema } from '../common/schemas/rate-limit-counter.schema.js';
+import { RateLimitGuard } from '../common/guard/rate-limit.guard.js';
 
 @Module({
   imports: [
     CrewModule,
-    RateLimitModule,
     MongooseModule.forFeature([
       { name: User.name, schema: UserSchema },
+      { name: RateLimitCounter.name, schema: RateLimitCounterSchema },
     ])
   ],
   controllers: [AuthController],
   providers: [
     AuthService,
+    RateLimitGuard,
     JwtStrategy,
     ResetPasswordStrategy,
     {
