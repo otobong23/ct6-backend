@@ -8,9 +8,11 @@ import { Crew, CrewSchema } from '../crew/schema/userCrew.schema.js';
 import { CopyTradePurchase, CopyTradePurchaseSchema } from '../copy-trading/schemas/copy-trade-purchase.schema.js';
 import { Earner, EarnerSchema } from '../transaction/schemas/earner.schema.js';
 import { UserOrder, UserOrderSchema } from '../transaction/schemas/userOrder.schema.js';
+import { RateLimitModule } from '../common/rate-limit.module.js';
 
 @Module({
   imports: [
+    RateLimitModule,
     MongooseModule.forFeature([
       { name: User.name, schema: UserSchema },
       { name: Transaction.name, schema: TransactionSchema },

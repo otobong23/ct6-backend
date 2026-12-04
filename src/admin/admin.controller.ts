@@ -14,12 +14,16 @@ import { GiftUserBalanceDto } from './dto/gift-user-balance.dto.js';
 import { TransactionQueryDto } from '../transaction/dto/transaction-query.dto.js';
 import { verifyPaymentsSignature } from '@/common/helpers/verifiyPaymentSignature.js';
 import { UserService } from '../user/user.service.js';
+import { RateLimit } from '../common/security/rate-limit.js';
+import { RateLimitGuard } from '../common/guard/rate-limit.guard.js';
 
 @Controller('admin')
 export class AdminController {
   constructor(private readonly adminService: AdminService, private readonly authService: AuthService, private readonly userService: UserService) { }
 
   @Post('login')
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ ipLimit: 20, identityLimit: 8, windowMs: 15 * 60_000 })
   login(@Body() dto: LoginDto) { return this.authService.loginAdmin(dto); }
 
   @Get('users')

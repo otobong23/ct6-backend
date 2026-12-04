@@ -12,6 +12,9 @@ import { AdminModule } from './admin/admin.module.js';
 import { CopyTradingModule } from './copy-trading/copy-trading.module.js';
 import { TransactionModule } from './transaction/transaction.module.js';
 import { CrewModule } from './crew/crew.module.js';
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { AuthCookieInterceptor } from './common/interceptor/auth-cookie.interceptor.js';
+import { CsrfOriginGuard } from './common/guard/csrf-origin.guard.js';
 
 @Module({
   imports: [
@@ -59,7 +62,11 @@ import { CrewModule } from './crew/crew.module.js';
     TransactionModule
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [
+    AppService,
+    { provide: APP_INTERCEPTOR, useClass: AuthCookieInterceptor },
+    { provide: APP_GUARD, useClass: CsrfOriginGuard },
+  ],
 })
 export class AppModule {}
 

@@ -228,11 +228,12 @@ export class AuthService {
     return this.authResponse(user, 'Password reset successful');
   }
 
-  async refresh(dto: RefreshTokenDto) {
+  async refresh(refreshToken?: string) {
+    if (!refreshToken) throw new UnauthorizedException('Refresh token is missing');
     let payload: { sub: string };
-    try { payload = await this.jwtService.verifyAsync(dto.refreshToken, { secret: this.configService.get<string>('JWT_REFRESH_SECRET') || this.configService.getOrThrow<string>('JWT_SECRET') }); } catch { throw new UnauthorizedException('Invalid or expired refresh token'); }
+    try { payload = await this.jwtService.verifyAsync(refreshToken, { secret: this.configService.get<string>('JWT_REFRESH_SECRET') || this.configService.getOrThrow<string>('JWT_SECRET') }); } catch { throw new UnauthorizedException('Invalid or expired refresh token'); }
     const user = await this.userModel.findById(payload.sub).select('+refreshToken');
-    if (!user || user.refreshToken !== this.hash(dto.refreshToken)) throw new UnauthorizedException('Refresh token is no longer valid');
+    if (!user || user.refreshToken !== this.hash(refreshToken)) throw new UnauthorizedException('Refresh token is no longer valid');
     return this.authResponse(user, 'Token refreshed');
   }
 

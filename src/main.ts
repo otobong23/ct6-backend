@@ -6,6 +6,7 @@ import * as bodyParser from 'body-parser';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
+  app.getHttpAdapter().getInstance().set('trust proxy', 1);
   const configService = app.get(ConfigService);
   const port = configService.get<number>('PORT', 5000);
   console.log(`Starting server on port ${port}...`);
@@ -14,7 +15,7 @@ async function bootstrap() {
   app.use(bodyParser.urlencoded({ limit: '10mb', extended: true }));
 
   app.enableCors({
-    origin: ['https://ct6.space', 'https://www.ct6.space', 'https://ct6-frontend.vercel.app', 'https://www.ct6-frontend.vercel.app'], // allow requests from your frontend
+    origin: ['https://ct6.space', 'https://www.ct6.space'],
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     credentials: true,               // allow cookies/auth headers if needed
   });

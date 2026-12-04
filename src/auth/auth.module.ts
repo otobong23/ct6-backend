@@ -8,10 +8,12 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { User, UserSchema } from '../common/schemas/user/user.schema.js';
 import { ConfigService } from '@nestjs/config';
 import { CrewModule } from '../crew/crew.module.js';
+import { RateLimitModule } from '../common/rate-limit.module.js';
 
 @Module({
   imports: [
     CrewModule,
+    RateLimitModule,
     MongooseModule.forFeature([
       { name: User.name, schema: UserSchema },
     ])
