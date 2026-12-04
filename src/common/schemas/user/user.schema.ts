@@ -114,6 +114,15 @@ export class User {
   @Prop({ type: Date, select: false })
   emailVerificationExpiresAt?: Date;
 
+  @Prop({ type: String, select: false })
+  walletPasswordResetCodeHash?: string;
+
+  @Prop({ type: String, select: false })
+  walletPasswordResetTokenHash?: string;
+
+  @Prop({ type: Date, select: false })
+  walletPasswordResetExpiresAt?: Date;
+
 }
 
 export const UserSchema = SchemaFactory.createForClass(User);

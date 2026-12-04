@@ -1,9 +1,13 @@
-import { ConflictException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { ConflictException, Injectable, InternalServerErrorException, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import type { Connection, Model } from 'mongoose';
+import { ConfigService } from '@nestjs/config';
+import { JwtService } from '@nestjs/jwt';
+import * as crypto from 'crypto';
+import nodemailer from 'nodemailer';
 import { User, UserDocument } from '../common/schemas/user/user.schema.js';
 import { UpdateUserDTO } from './dto/update.user.dto.js';
-import { WalletPasswordDto } from './dto/wallet-password.dto.js';
+import { ResetWalletPasswordDto, VerifyWalletPasswordResetCodeDto, WalletPasswordDto } from './dto/wallet-password.dto.js';
 import { comparedHashed, HashData } from '../common/hashed/hashed.data.js';
 import { BindWalletAddressDto } from './dto/bind-wallet-address.dto.js';
 import { Transaction, TransactionDocument } from '../transaction/schemas/transaction.schema.js';
@@ -23,7 +27,11 @@ export class UserService {
     @InjectModel(Earner.name) private readonly earnerModel: Model<EarnerDocument>,
     @InjectModel(UserOrder.name) private readonly userOrderModel: Model<UserOrderDocument>,
     @InjectConnection() private readonly connection: Connection,
+    private readonly jwtService: JwtService,
+    private readonly configService: ConfigService,
   ) {}
+
+  private hash(value: string) { return crypto.createHash('sha256').update(value).digest('hex'); }
 
   async findUserById(id: string) {
     const user = await this.userModel.findById(id).select('+walletPassword -password -refreshToken -accessToken -randomToken');
@@ -56,6 +64,91 @@ export class UserService {
     user.walletPassword = await HashData(dto.newPassword);
     await user.save();
     return { success: true, message: 'Wallet password changed successfully' };
+  }
+
+  async sendWalletPasswordResetCode(id: string) {
+    const user = await this.userModel.findById(id).select('+walletPasswordResetCodeHash +walletPasswordResetTokenHash +walletPasswordResetExpiresAt');
+    if (!user) throw new NotFoundException('User not found');
+
+    const code = crypto.randomInt(0, 1_000_000).toString().padStart(6, '0');
+    user.walletPasswordResetCodeHash = this.hash(code);
+    user.walletPasswordResetTokenHash = undefined;
+    user.walletPasswordResetExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
+    await user.save();
+
+    const emailHost = this.configService.get<string>('EMAIL_HOST');
+    if (!emailHost) {
+      if (this.configService.get<string>('NODE_ENV') !== 'production') {
+        return { success: true, message: 'Wallet password reset code generated', ...(this.configService.get<string>('NODE_ENV') === 'test' ? { code } : {}) };
+      }
+      user.walletPasswordResetCodeHash = undefined;
+      user.walletPasswordResetExpiresAt = undefined;
+      await user.save();
+      throw new InternalServerErrorException('Email delivery is not configured');
+    }
+
+    try {
+      const port = this.configService.get<number>('EMAIL_PORT', 587);
+      await nodemailer.createTransport({
+        host: emailHost,
+        port,
+        secure: port === 465,
+        auth: { user: this.configService.getOrThrow<string>('EMAIL_USER'), pass: this.configService.getOrThrow<string>('EMAIL_PASS') },
+      }).sendMail({
+        from: this.configService.getOrThrow<string>('EMAIL_USER'),
+        to: user.email,
+        subject: 'Your wallet password reset code',
+        text: `Your wallet password reset code is ${code}. It expires in 10 minutes.`,
+      });
+    } catch {
+      user.walletPasswordResetCodeHash = undefined;
+      user.walletPasswordResetExpiresAt = undefined;
+      await user.save();
+      throw new InternalServerErrorException('Unable to send wallet password reset email');
+    }
+    return { success: true, message: 'Wallet password reset code sent' };
+  }
+
+  async verifyWalletPasswordResetCode(id: string, dto: VerifyWalletPasswordResetCodeDto) {
+    const user = await this.userModel.findById(id).select('+walletPasswordResetCodeHash +walletPasswordResetTokenHash +walletPasswordResetExpiresAt');
+    if (!user) throw new NotFoundException('User not found');
+    if (!user.walletPasswordResetCodeHash || !user.walletPasswordResetExpiresAt || user.walletPasswordResetExpiresAt <= new Date() || user.walletPasswordResetCodeHash !== this.hash(dto.code)) {
+      throw new UnauthorizedException('Invalid or expired wallet password reset code');
+    }
+
+    const jti = crypto.randomUUID();
+    const token = await this.jwtService.signAsync(
+      { sub: String(user._id), purpose: 'wallet-password-reset', jti },
+      { secret: this.configService.getOrThrow<string>('JWT_RESET_SECRET'), expiresIn: '10m' },
+    );
+    user.walletPasswordResetCodeHash = undefined;
+    user.walletPasswordResetTokenHash = this.hash(jti);
+    user.walletPasswordResetExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
+    await user.save();
+    return { success: true, message: 'Wallet password reset code verified', token };
+  }
+
+  async resetWalletPassword(id: string, dto: ResetWalletPasswordDto) {
+    let payload: { sub: string; purpose: string; jti: string };
+    try {
+      payload = await this.jwtService.verifyAsync(dto.token, { secret: this.configService.getOrThrow<string>('JWT_RESET_SECRET') });
+    } catch {
+      throw new UnauthorizedException('Invalid or expired wallet password reset token');
+    }
+    if (payload.sub !== id || payload.purpose !== 'wallet-password-reset' || !payload.jti) {
+      throw new UnauthorizedException('Invalid wallet password reset token');
+    }
+
+    const user = await this.userModel.findById(id).select('+walletPassword +walletPasswordResetTokenHash +walletPasswordResetExpiresAt');
+    if (!user || !user.walletPasswordResetExpiresAt || user.walletPasswordResetExpiresAt <= new Date() || user.walletPasswordResetTokenHash !== this.hash(payload.jti)) {
+      throw new UnauthorizedException('Invalid or expired wallet password reset token');
+    }
+    user.walletPassword = await HashData(dto.newPassword);
+    user.walletPasswordResetCodeHash = undefined;
+    user.walletPasswordResetTokenHash = undefined;
+    user.walletPasswordResetExpiresAt = undefined;
+    await user.save();
+    return { success: true, message: 'Wallet password reset successfully' };
   }
 
   async bindWalletAddress(id: string, dto: BindWalletAddressDto) {

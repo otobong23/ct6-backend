@@ -3,7 +3,7 @@ import { JwtAuthGuard } from '../common/strategies/jwt-auth.guard.js';
 import { CurrentUser } from '../common/decorator/current.logged.user.js';
 import { Serialize } from '../common/interceptor/custom.interceptor.js';
 import { UpdateUserDTO } from './dto/update.user.dto.js';
-import { WalletPasswordDto } from './dto/wallet-password.dto.js';
+import { ResetWalletPasswordDto, VerifyWalletPasswordResetCodeDto, WalletPasswordDto } from './dto/wallet-password.dto.js';
 import { UserDto } from './dto/user.dto.js';
 import { UserService } from './user.service.js';
 import { BindWalletAddressDto } from './dto/bind-wallet-address.dto.js';
@@ -33,6 +33,21 @@ export class UserController {
   @Patch('wallet-password')
   changeWalletPassword(@Body() payload: WalletPasswordDto, @CurrentUser() user: { sub: string }) {
     return this.userService.changeWalletPassword(user.sub, payload);
+  }
+
+  @Post('wallet-password/forgot')
+  forgotWalletPassword(@CurrentUser() user: { sub: string }) {
+    return this.userService.sendWalletPasswordResetCode(user.sub);
+  }
+
+  @Post('wallet-password/verify-code')
+  verifyWalletPasswordResetCode(@Body() payload: VerifyWalletPasswordResetCodeDto, @CurrentUser() user: { sub: string }) {
+    return this.userService.verifyWalletPasswordResetCode(user.sub, payload);
+  }
+
+  @Post('wallet-password/reset')
+  resetWalletPassword(@Body() payload: ResetWalletPasswordDto, @CurrentUser() user: { sub: string }) {
+    return this.userService.resetWalletPassword(user.sub, payload);
   }
 
   @Patch('wallet-address')
