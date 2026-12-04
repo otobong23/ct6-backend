@@ -34,7 +34,7 @@ export class UserService {
   private hash(value: string) { return crypto.createHash('sha256').update(value).digest('hex'); }
 
   async findUserById(id: string) {
-    const user = await this.userModel.findById(id).select('+walletPassword -password -refreshToken -accessToken -randomToken');
+    const user = await this.userModel.findById(id).select('+walletPassword +isAdmin -password -refreshToken -accessToken -randomToken');
     if (!user) throw new NotFoundException('User not found');
     return { ...user.toObject(), walletPassword: Boolean(user.walletPassword) };
   }
